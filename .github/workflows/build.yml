@@ -1,0 +1,63 @@
+name: Build and Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        python-version: ['3.10']
+
+    steps:
+    - uses: actions/checkout@v3
+    
+    - name: Set up Python ${{ matrix.python-version }}
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ matrix.python-version }}
+    
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+        pip install pyinstaller pillow
+    
+    - name: Create application icon
+      run: python create_icon.py
+    
+    - name: Build executable (one-file)
+      run: |
+        python -m PyInstaller gui.py ^
+          -n "AIAuditAssistant" ^
+          -i app_icon.ico ^
+          --windowed ^
+          -F ^
+          -y ^
+          --distpath dist
+    
+    - name: Create distribution archive
+      run: |
+        Compress-Archive -Path "dist\*" -DestinationPath "AI-Audit-Assistant-Release.zip"
+      shell: powershell
+    
+    - name: Create release
+      uses: softprops/action-gh-release@v1
+      if: startsWith(github.ref, 'refs/tags/')
+      with:
+        files: |
+          AI-Audit-Assistant-Release.zip
+          README.md
+          LICENSE.txt
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    
+    - name: Upload artifacts
+      uses: actions/upload-artifact@v3
+      with:
+        name: AIAuditAssistant-Build
+        path: dist/
